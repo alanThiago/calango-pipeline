@@ -138,3 +138,68 @@ Referências oficiais do Airflow 3.4.0: [Compose de referência][airflow-compose
 [airflow-compose]: https://airflow.apache.org/docs/apache-airflow/3.4.0/docker-compose.yaml
 [airflow-image]: https://airflow.apache.org/docs/docker-stack/build.html#customizing-the-image
 [airflow-config]: https://airflow.apache.org/docs/apache-airflow/3.4.0/configurations-ref.html
+
+## Fase 4 — Três workers fixos
+
+Com o control plane saudável, abra outro terminal na raiz do repositório:
+
+```sh
+docker compose --env-file .env -f compose/workers-fixed.yaml config --quiet
+docker compose --env-file .env -f compose/workers-fixed.yaml up -d --wait --wait-timeout 120
+docker compose --env-file .env -f compose/workers-fixed.yaml ps
+docker compose --env-file .env -f compose/workers-fixed.yaml exec airflow-worker-1 \
+  celery --app airflow.providers.celery.executors.celery_executor.app inspect ping
+```
+
+Devem aparecer três contêineres saudáveis e três respostas `pong`, de
+`celery@worker-1` a `celery@worker-3`. Salve o terminal em
+`docs/report/img/04-workers-fixos-up.png`. No Flower, em http://localhost:5555,
+salve a lista dos três nós online em `docs/report/img/04-flower-3-workers.png`.
+O padrão `WORKER_CONCURRENCY=2` limita cada nó a duas tasks simultâneas.
+Isso ajuda a observar a distribuição da carga e, nas próximas fases, o efeito da escala.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags unpause marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags trigger --run-id fase4-validacao-1 \
+  --conf '{"simulated_delay_seconds":10}' marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow tasks states-for-dag-run marketplace_ingestion fase4-validacao-1
+```
+
+Use IDs inéditos ao repetir o procedimento. Aguarde as quatro tasks ficarem
+em `success`. Na UI do Airflow, abra o Graph da execução e salve
+`docs/report/img/04-airflow-graph.png`. Abra o log de uma task de coleta,
+localize `worker=worker-N` e salve `docs/report/img/04-log-task-worker.png`.
+No Flower, abra **Tasks** e capture a coluna **Worker** em
+`docs/report/img/04-flower-tasks-por-worker.png`.
+
+Faça a consulta abaixo após a primeira execução. Dispare a DAG novamente com
+`--run-id fase4-validacao-2`, aguarde as quatro tasks em `success` e repita a consulta.
+Com o mesmo conjunto de IDs na origem, as contagens devem permanecer iguais.
+Na validação, as duas consultas retornaram 10 usuários, 20 produtos e 7 carrinhos.
+Salve as contagens em `docs/report/img/04-dados-gravados.png`.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec postgres-data \
+  psql -U postgres -d marketplace -c '
+SELECT (SELECT count(*) FROM marketplace.users) AS users,
+       (SELECT count(*) FROM marketplace.products) AS products,
+       (SELECT count(*) FROM marketplace.carts) AS carts;'
+```
+
+Após as execuções terminarem, pause a DAG para evitar novos agendamentos durante
+a desmontagem do pool e remova os workers:
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags pause marketplace_ingestion
+docker compose --env-file .env -f compose/workers-fixed.yaml down
+docker compose --env-file .env -f compose/workers-fixed.yaml ps -a
+docker compose --env-file .env -f compose/control-plane.yaml ps -a
+```
+
+A listagem dos workers deve ficar vazia, e o control plane deve continuar saudável.
+Salve o terminal em `docs/report/img/04-workers-fixos-down.png` e a tela do Flower
+com os nós offline em `docs/report/img/04-flower-workers-offline.png`.
