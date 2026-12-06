@@ -76,7 +76,7 @@ def test_conninfo_escapes_password_without_exposing_it_in_repr(monkeypatch, capl
     assert conninfo_to_dict(settings.database.conninfo) == {
         "host": "localhost",
         "port": "5433",
-        "dbname": "postgres",
+        "dbname": "marketplace",
         "user": "postgres",
         "password": password,
     }

@@ -22,7 +22,8 @@ Suba um Postgres descartável com Docker. A senha abaixo é exclusiva desse test
 
 ```sh
 docker run --rm -d --name calango-fase1-pg \
-  -e POSTGRES_PASSWORD=calango-local -p 127.0.0.1:5433:5432 postgres:16
+  -e POSTGRES_PASSWORD=calango-local -e POSTGRES_DB=marketplace \
+  -p 127.0.0.1:5433:5432 postgres:16
 docker exec calango-fase1-pg pg_isready -U postgres
 ```
 
@@ -33,7 +34,7 @@ cp -n .env.example .env
 uv run pytest -m integration
 uv run python scripts/run_ingestion_local.py
 uv run python scripts/run_ingestion_local.py
-docker exec calango-fase1-pg psql -U postgres -c '
+docker exec calango-fase1-pg psql -U postgres -d marketplace -c '
 SELECT (SELECT count(*) FROM marketplace.users) AS users,
        (SELECT count(*) FROM marketplace.products) AS products,
        (SELECT count(*) FROM marketplace.carts) AS carts;'

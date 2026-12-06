@@ -25,7 +25,7 @@ class DatabaseSettings(_EnvironmentSettings):
 
     host: str = Field(default="localhost", min_length=1)
     port: int = Field(default=5433, ge=1, le=65535)
-    name: str = Field(default="postgres", min_length=1)
+    name: str = Field(default="marketplace", min_length=1)
     user: str = Field(default="postgres", min_length=1)
     password: SecretStr = SecretStr("calango-local")
 
