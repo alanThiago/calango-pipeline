@@ -1,0 +1,64 @@
+name: calango-workers
+
+x-worker-common: &worker-common
+  image: calango-airflow:${AIRFLOW_VERSION}
+  env_file: ../.env
+  user: "${AIRFLOW_UID}:0"
+  command: celery worker
+  environment:
+    AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-meta/${AIRFLOW_DB_NAME}
+    AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql+psycopg://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-meta/${AIRFLOW_DB_NAME}
+    AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+    AIRFLOW__CELERY__WORKER_CONCURRENCY: ${WORKER_CONCURRENCY}
+    CALANGO_DB_HOST: postgres-data
+    CALANGO_DB_PORT: "5432"
+    # Entrega SIGTERM ao processo Celery para permitir o warm shutdown.
+    DUMB_INIT_SETSID: "0"
+  expose:
+    - "8793"
+  volumes:
+    - airflow-logs:/opt/airflow/logs
+  stop_grace_period: 5m
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - celery --app airflow.providers.celery.executors.celery_executor.app inspect ping -d "celery@$$HOSTNAME"
+    interval: 15s
+    timeout: 10s
+    retries: 8
+    start_period: 20s
+
+services:
+  airflow-worker-1:
+    <<: *worker-common
+    hostname: worker-1
+    networks:
+      default:
+        aliases: [worker-1]
+  airflow-worker-2:
+    <<: *worker-common
+    hostname: worker-2
+    networks:
+      default:
+        aliases: [worker-2]
+  airflow-worker-3:
+    <<: *worker-common
+    hostname: worker-3
+    networks:
+      default:
+        aliases: [worker-3]
+
+networks:
+  default:
+    name: calango-airflow-net
+    external: true
+
+volumes:
+  airflow-logs:
+    name: calango-airflow-logs
+    external: true
