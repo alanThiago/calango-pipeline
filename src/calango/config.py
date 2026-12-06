@@ -1,7 +1,15 @@
 from functools import lru_cache
 
 from psycopg.conninfo import make_conninfo
-from pydantic import BaseModel, Field, HttpUrl, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -43,6 +51,34 @@ class DatabaseSettings(_EnvironmentSettings):
 class Settings(BaseModel):
     api: ApiSettings
     database: DatabaseSettings
+
+
+class AutoscalerSettings(_EnvironmentSettings):
+    model_config = SettingsConfigDict(env_prefix="CALANGO_AUTOSCALER_")
+
+    min_workers: int = Field(default=1, ge=1, le=5)
+    max_workers: int = Field(default=5, ge=1, le=5)
+    poll_interval_seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+    scale_down_cooldown_seconds: float = Field(default=60, ge=0, allow_inf_nan=False)
+    drain_timeout_seconds: float = Field(default=120, gt=0, allow_inf_nan=False)
+    worker_concurrency: int = Field(default=2, ge=1, validation_alias="WORKER_CONCURRENCY")
+
+    @field_validator("max_workers")
+    @classmethod
+    def check_limits(cls, maximum: int, info: ValidationInfo) -> int:
+        if maximum < info.data.get("min_workers", 1):
+            raise ValueError("max_workers must be greater than or equal to min_workers")
+        return maximum
+
+
+class AirflowMetadataSettings(DatabaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AIRFLOW_DB_")
+
+    host: str = "postgres-meta"
+    port: int = 5432
+    name: str = "airflow"
+    user: str = "airflow"
+    password: SecretStr = SecretStr("airflow")
 
 
 def _load[T: _EnvironmentSettings](settings_type: type[T]) -> T:
