@@ -81,6 +81,14 @@ class AirflowMetadataSettings(DatabaseSettings):
     password: SecretStr = SecretStr("airflow")
 
 
+class AirflowLocalSettings(_EnvironmentSettings):
+    model_config = SettingsConfigDict(env_prefix="AIRFLOW_")
+
+    api_port: int = Field(default=8080, ge=1, le=65535)
+    admin_user: str = "airflow"
+    admin_password: SecretStr = SecretStr("airflow")
+
+
 def _load[T: _EnvironmentSettings](settings_type: type[T]) -> T:
     try:
         return settings_type()
