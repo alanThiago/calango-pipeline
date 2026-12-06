@@ -5,8 +5,21 @@ Pipeline acadêmico de marketplace, preparado para execução distribuída com A
 ## Instalação
 
 ```sh
+cp .env.example .env
 uv sync
 ```
+
+Execute os comandos a partir da raiz. Os padrões do `.env` atendem ao desenvolvimento
+local. Edite o arquivo se houver conflito de porta ou se estiver configurando outro ambiente.
+Variáveis exportadas têm precedência sobre o arquivo na aplicação.
+
+Nas fases de infraestrutura, execute sempre `docker compose --env-file .env -f compose/…`
+da raiz. Os serviços receberão as variáveis com `env_file: ../.env`, com
+`CALANGO_DB_HOST` e `CALANGO_DB_PORT` sobrescritos para o serviço de dados e a porta interna.
+O Compose usará `CALANGO_DB_PORT` para publicar a porta no host.
+
+Para gerar credenciais para outro ambiente, execute `uv run python scripts/generate_secrets.py`
+e substitua as linhas correspondentes no `.env`.
 
 ## Qualidade
 

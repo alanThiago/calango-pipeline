@@ -29,7 +29,7 @@ docker exec calango-fase1-pg pg_isready -U postgres
 Repita o comando `pg_isready` até aparecer `accepting connections`. Depois execute:
 
 ```sh
-export CALANGO_DB_URL=postgresql://postgres:calango-local@127.0.0.1:5433/postgres
+cp -n .env.example .env
 uv run pytest -m integration
 uv run python scripts/run_ingestion_local.py
 uv run python scripts/run_ingestion_local.py
@@ -47,7 +47,6 @@ contagens em `docs/report/img/fase1-ingestao.png`.
 
 ```sh
 docker stop calango-fase1-pg
-unset CALANGO_DB_URL
 ```
 
 ## Fase 2 — DAG de ingestão
@@ -64,3 +63,28 @@ uv run --group airflow pytest -m "not integration" -v
 Os três testes da DAG devem passar. O parse verifica o grafo de tarefas, a configuração
 de agendamento e a ausência de dependências declaradas por operadores explícitos.
 Salve o print da saída em `docs/report/img/fase2-integridade-dag.png`.
+
+## Fase 2.5 — Configuração centralizada
+
+Na raiz de uma cópia limpa do repositório:
+
+```sh
+cp .env.example .env
+uv run python -c "from calango.config import get_settings; print(get_settings())"
+uv run --group airflow pytest -m "not integration"
+```
+
+A configuração deve carregar com a senha mascarada. Salve o print em
+`docs/report/img/fase2-5-settings.png`. Use os valores do exemplo localmente e edite
+o arquivo se houver conflito de porta ou se estiver configurando outro ambiente.
+Variáveis exportadas prevalecem sobre o arquivo. Em testes que alteram o ambiente,
+chame `get_settings.cache_clear()` antes de recarregar a configuração e após o teste.
+
+Nos próximos composes, passe `--env-file .env` em todos os comandos executados da raiz.
+Os arquivos em `compose/` usarão `env_file: ../.env` para enviar os valores aos serviços
+e `environment` para sobrescrever `CALANGO_DB_HOST` com o nome do serviço de dados
+e `CALANGO_DB_PORT` com a porta interna. O mapeamento da porta publicada usa
+`${CALANGO_DB_PORT}` do arquivo na raiz.
+
+Para gerar novos segredos, use `uv run python scripts/generate_secrets.py` e cole as
+linhas correspondentes no `.env` do ambiente de destino. Trate a saída como credencial.
