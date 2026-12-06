@@ -326,3 +326,64 @@ docker compose --env-file .env -f compose/control-plane.yaml exec airflow-schedu
   airflow dags pause marketplace_ingestion
 docker compose --env-file .env -f compose/autoscaler.yaml stop autoscaler
 ```
+
+## Fase 7 — Pico de Black Friday
+
+Com o control plane e o autoscaler ativos, confirme que o pool está em
+`HOLD` com um worker e que a DAG não tem runs em `running` ou `queued`.
+Abra o Flower em http://localhost:5555 e capture o worker online em
+`docs/report/img/07-antes-pico-flower.png`. Abra também o Grid da DAG no Airflow
+e acompanhe os logs do autoscaler em outro terminal:
+
+```sh
+docker compose --env-file .env -f compose/autoscaler.yaml logs -f autoscaler
+```
+
+Na raiz do repositório, guarde o timestamp da última amostra de repouso no
+mesmo terminal que será usado para gerar o gráfico. Em seguida, ative a DAG
+e dispare o lote:
+
+```sh
+timeline_from=$(docker compose --env-file .env -f compose/autoscaler.yaml exec -T autoscaler \
+  tail -n 1 /var/lib/calango-autoscaler/autoscaler_timeline.csv | cut -d, -f1)
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags unpause marketplace_ingestion
+uv run python scripts/simulate_peak.py --runs 5 --delay-seconds 20
+```
+
+O script autentica na API REST v2 pelo endpoint `/auth/token` com as
+credenciais locais do admin. As requisições de disparo são concorrentes
+e compartilham o mesmo token. A API também fornece o estado das runs e
+das tasks durante a validação. Cada chamada do script usa IDs inéditos.
+Capture os cinco disparos em `docs/report/img/07-disparo-terminal.png`.
+
+Durante o pico, capture:
+
+- `docs/report/img/07-autoscaler-subindo.png` quando o log mostrar `SCALE_UP`.
+- `docs/report/img/07-flower-pico.png` com vários nós online, normalmente cinco com concorrência 2.
+- `docs/report/img/07-airflow-grid-pico.png` enquanto as cinco runs do lote estiverem em paralelo.
+
+Quando o script terminar, espere cinco runs em `success`, com zero tasks com
+falha e zero com retry. Salve a saída em `docs/report/img/07-resumo-script.png`.
+Abra o Graph de uma das runs e capture as quatro tasks verdes em
+`docs/report/img/07-airflow-graph-sem-falhas.png`.
+
+Depois do cooldown de 60 segundos, a redução acontece um worker por ciclo.
+Capture as linhas de drenagem e `SCALE_DOWN` em
+`docs/report/img/07-autoscaler-descendo.png`. Quando o log voltar a `HOLD`
+com um worker, capture o Flower em `docs/report/img/07-flower-pos-pico.png`.
+
+Exporte o CSV a partir do volume e gere o gráfico com a janela que começa
+na amostra de repouso guardada antes do disparo:
+
+```sh
+timeline_dir=$(mktemp -d)
+docker compose --env-file .env -f compose/autoscaler.yaml cp \
+  autoscaler:/var/lib/calango-autoscaler/autoscaler_timeline.csv \
+  "$timeline_dir/autoscaler_timeline.csv"
+uv run python scripts/plot_timeline.py "$timeline_dir/autoscaler_timeline.csv" \
+  --since "$timeline_from"
+```
+
+O gráfico sai em `docs/report/img/07-autoscaler-timeline.png`. Deve mostrar
+o pico de demanda, a subida do pool até cinco e o retorno gradual a um.
