@@ -49,3 +49,18 @@ contagens em `docs/report/img/fase1-ingestao.png`.
 docker stop calango-fase1-pg
 unset CALANGO_DB_URL
 ```
+
+## Fase 2 — DAG de ingestão
+
+Na raiz do repositório, execute:
+
+```sh
+uv sync --group airflow
+uv run --group airflow ruff check .
+uv run --group airflow ruff format --check .
+uv run --group airflow pytest -m "not integration" -v
+```
+
+Os três testes da DAG devem passar. O parse verifica o grafo de tarefas, a configuração
+de agendamento e a ausência de dependências declaradas por operadores explícitos.
+Salve o print da saída em `docs/report/img/fase2-integridade-dag.png`.
