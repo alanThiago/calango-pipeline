@@ -203,3 +203,69 @@ docker compose --env-file .env -f compose/control-plane.yaml ps -a
 A listagem dos workers deve ficar vazia, e o control plane deve continuar saudável.
 Salve o terminal em `docs/report/img/04-workers-fixos-down.png` e a tela do Flower
 com os nós offline em `docs/report/img/04-flower-workers-offline.png`.
+
+## Fase 5 — Workers dinâmicos
+
+Com o control plane saudável, confirme que o projeto de workers está vazio.
+Os modos fixo e dinâmico usam o mesmo projeto `calango-workers` e devem ser
+executados separadamente. O modo fixo usa `extends` para herdar a configuração
+do serviço dinâmico e acrescenta apenas os hostnames e aliases próprios.
+
+```sh
+docker compose --env-file .env -f compose/workers-fixed.yaml ps -a
+docker compose --env-file .env -f compose/workers-dynamic.yaml config --quiet
+docker compose --env-file .env -f compose/workers-dynamic.yaml up -d --scale airflow-worker=5
+docker compose --env-file .env -f compose/workers-dynamic.yaml ps
+docker compose --env-file .env -f compose/workers-dynamic.yaml exec airflow-worker \
+  celery --app airflow.providers.celery.executors.celery_executor.app inspect ping
+```
+
+Se o pool fixo ainda estiver ativo, encerre-o seguindo a Fase 4 antes de subir
+o dinâmico. Espere cinco réplicas saudáveis e cinco respostas `pong`. Salve
+`docs/report/img/05-scale-5-terminal.png` e, no Flower, salve
+`docs/report/img/05-flower-5-workers.png` com cinco nós online.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags unpause marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags trigger --run-id fase5-validacao marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow tasks states-for-dag-run marketplace_ingestion fase5-validacao
+```
+
+Use um ID inédito ao repetir. Aguarde as quatro tasks em `success` e salve
+o Graph em `docs/report/img/05-airflow-graph.png`.
+
+Antes de reduzir, pause a DAG para evitar novos agendamentos, confirme que
+nenhum run está em `running` ou `queued` e que todos os workers retornam listas
+vazias em `inspect active` e `inspect reserved`. Se houver trabalho, aguarde
+a conclusão e confira novamente. O `--scale` escolhe os contêineres a remover
+sem consultar se estão ocupados. A Fase 6 tratará a drenagem antes da remoção.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags pause marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags list-runs marketplace_ingestion
+docker compose --env-file .env -f compose/workers-dynamic.yaml exec airflow-worker \
+  celery --app airflow.providers.celery.executors.celery_executor.app inspect active
+docker compose --env-file .env -f compose/workers-dynamic.yaml exec airflow-worker \
+  celery --app airflow.providers.celery.executors.celery_executor.app inspect reserved
+```
+
+Registre os IDs e os horários de início antes e depois da redução:
+
+```sh
+docker inspect --format '{{.Id}} {{.State.StartedAt}}' \
+  $(docker compose --env-file .env -f compose/workers-dynamic.yaml ps -q)
+docker compose --env-file .env -f compose/workers-dynamic.yaml up -d --no-recreate --scale airflow-worker=2
+docker inspect --format '{{.Id}} {{.State.StartedAt}}' \
+  $(docker compose --env-file .env -f compose/workers-dynamic.yaml ps -q)
+docker compose --env-file .env -f compose/control-plane.yaml ps
+```
+
+Devem restar dois workers com os mesmos IDs e horários de início registrados
+antes da redução, e o control plane deve continuar saudável. Salve
+`docs/report/img/05-scale-2-terminal.png` e, quando o Flower mostrar dois nós
+online, salve `docs/report/img/05-flower-2-workers.png`.
