@@ -1,0 +1,11 @@
+.git
+.venv
+.env
+.env.*
+AGENTS.md
+PROMPTS_CODEX.md
+**/__pycache__
+.pytest_cache
+.ruff_cache
+logs/
+docs/report/img/
