@@ -1,11 +1,12 @@
-import os
 from unittest.mock import MagicMock
 
 import psycopg
 import pytest
 from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 
 from calango import storage
+from calango.config import ApiSettings, DatabaseSettings, Settings, get_settings
 from calango.extract import Entity
 from calango.storage import ensure_schema, load_entity
 
@@ -35,24 +36,31 @@ def test_schema_and_upsert_sql():
 def test_extract_and_load_summary(monkeypatch):
     connect = MagicMock()
     fetch = MagicMock(return_value=[{"id": 1}])
-    monkeypatch.setenv("CALANGO_DB_URL", "postgresql://example.test/db")
+    settings = Settings(
+        api=ApiSettings(_env_file=None),
+        database=DatabaseSettings(_env_file=None, host="example.test"),
+    )
+    monkeypatch.setattr(storage, "get_settings", lambda: settings)
     monkeypatch.setattr(storage, "connect", connect)
-    monkeypatch.setattr(storage, "fetch_entity", fetch)
+    monkeypatch.setattr(storage, "_fetch_entity", fetch)
 
     assert storage.extract_and_load(Entity.CARTS) == {"entity": "carts", "records": 1}
-    fetch.assert_called_once_with(Entity.CARTS)
-    connect.assert_called_once_with("postgresql://example.test/db")
+    fetch.assert_called_once_with(Entity.CARTS, settings.api)
+    assert conninfo_to_dict(connect.call_args.args[0])["host"] == "example.test"
     connect.return_value.__exit__.assert_called_once()
 
 
 @pytest.mark.integration
 @pytest.mark.parametrize("entity", list(Entity))
 def test_marketplace_upsert(entity):
-    db_url = os.getenv("CALANGO_DB_URL")
-    if not db_url:
-        pytest.skip("CALANGO_DB_URL não definida; Postgres real indisponível")
+    try:
+        connection = psycopg.connect(get_settings().database.conninfo, connect_timeout=3)
+    except psycopg.OperationalError as exc:
+        if "connection refused" in str(exc).lower():
+            pytest.skip("Postgres de dados indisponível: conexão recusada")
+        raise
 
-    with psycopg.connect(db_url) as conn, conn.transaction(force_rollback=True):
+    with connection as conn, conn.transaction(force_rollback=True):
         ensure_schema(conn)
         ensure_schema(conn)
         table = sql.Identifier("marketplace", entity.value)

@@ -1,11 +1,12 @@
 """FakeStore extraction package."""
 
-import os
 import random
 import time
 from enum import StrEnum
 
 import httpx
+
+from calango.config import ApiSettings, get_settings
 
 
 class Entity(StrEnum):
@@ -20,17 +21,16 @@ class ExtractError(RuntimeError):
 
 def fetch_entity(entity: Entity) -> list[dict]:
     """Fetch and validate one FakeStore collection."""
-    try:
-        attempts = int(os.getenv("CALANGO_API_MAX_ATTEMPTS", "5"))
-    except ValueError as exc:
-        raise ExtractError("CALANGO_API_MAX_ATTEMPTS must be an integer") from exc
-    if not 1 <= attempts <= 5:
-        raise ExtractError("CALANGO_API_MAX_ATTEMPTS must be between 1 and 5")
+    return _fetch_entity(entity, get_settings().api)
+
+
+def _fetch_entity(entity: Entity, settings: ApiSettings) -> list[dict]:
+    attempts = settings.max_retries + 1
 
     with httpx.Client(
-        base_url=os.getenv("CALANGO_API_BASE_URL", "https://fakestoreapi.com"),
-        timeout=10.0,
-        headers={"User-Agent": "calango-pipeline", "Accept": "application/json"},
+        base_url=str(settings.base_url),
+        timeout=settings.timeout_seconds,
+        headers={"User-Agent": settings.user_agent, "Accept": "application/json"},
     ) as client:
         for attempt in range(attempts):
             try:
@@ -53,4 +53,4 @@ def fetch_entity(entity: Entity) -> list[dict]:
                 ):
                     raise ExtractError(f"FakeStore {entity}: expected a list of objects with id")
                 return records
-            time.sleep(0.5 * 2**attempt + random.uniform(0, 0.5))
+            time.sleep(0.5 * 2 ** min(attempt, 6) + random.uniform(0, 0.5))

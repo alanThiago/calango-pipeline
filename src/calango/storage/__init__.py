@@ -1,12 +1,12 @@
 """Pipeline storage package."""
 
-import os
 from collections.abc import Iterable
 
 from psycopg import Connection, connect, sql
 from psycopg.types.json import Jsonb
 
-from calango.extract import Entity, fetch_entity
+from calango.config import get_settings
+from calango.extract import Entity, _fetch_entity
 
 
 def ensure_schema(conn: Connection) -> None:
@@ -40,11 +40,9 @@ def load_entity(conn: Connection, entity: Entity, records: Iterable[dict]) -> in
 
 def extract_and_load(entity: Entity) -> dict:
     """Ingest one entity and return a small, JSON-serializable summary."""
-    db_url = os.getenv("CALANGO_DB_URL")
-    if not db_url:
-        raise RuntimeError("CALANGO_DB_URL must be set")
-    records = fetch_entity(entity)
-    with connect(db_url) as conn:
+    settings = get_settings()
+    records = _fetch_entity(entity, settings.api)
+    with connect(settings.database.conninfo) as conn:
         ensure_schema(conn)
         count = load_entity(conn, entity, records)
     return {"entity": entity.value, "records": count}

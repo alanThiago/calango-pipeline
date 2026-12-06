@@ -2,7 +2,8 @@ import httpx
 import pytest
 
 from calango import extract
-from calango.extract import Entity, ExtractError, fetch_entity
+from calango.config import ApiSettings
+from calango.extract import Entity, ExtractError, _fetch_entity
 
 
 @pytest.mark.parametrize(
@@ -31,8 +32,12 @@ def test_fetch_entity(monkeypatch, statuses, payload, expected_calls, error):
             raise httpx.ConnectError("offline", request=request)
         return httpx.Response(status, json=payload)
 
-    monkeypatch.setenv("CALANGO_API_BASE_URL", "https://example.test")
-    monkeypatch.setenv("CALANGO_API_MAX_ATTEMPTS", "3")
+    settings = ApiSettings(
+        _env_file=None,
+        base_url="https://example.test",
+        max_retries=2,
+        user_agent="calango-pipeline",
+    )
     monkeypatch.setattr(extract.time, "sleep", delays.append)
     monkeypatch.setattr(extract.random, "uniform", lambda low, high: 0.25)
     monkeypatch.setattr(
@@ -42,10 +47,10 @@ def test_fetch_entity(monkeypatch, statuses, payload, expected_calls, error):
     )
 
     if error is None:
-        assert fetch_entity(Entity.USERS) == payload
+        assert _fetch_entity(Entity.USERS, settings) == payload
     else:
         with pytest.raises(ExtractError, match=error):
-            fetch_entity(Entity.USERS)
+            _fetch_entity(Entity.USERS, settings)
 
     assert len(requests) == expected_calls
     assert delays == [0.75, 1.25][: expected_calls - 1]
