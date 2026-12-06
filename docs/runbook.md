@@ -269,3 +269,60 @@ Devem restar dois workers com os mesmos IDs e horários de início registrados
 antes da redução, e o control plane deve continuar saudável. Salve
 `docs/report/img/05-scale-2-terminal.png` e, quando o Flower mostrar dois nós
 online, salve `docs/report/img/05-flower-2-workers.png`.
+
+## Fase 6 — Autoscaler
+
+Com o control plane saudável, comece com a DAG pausada e o projeto
+`calango-workers` vazio. Se houver um pool das Fases 4 ou 5, confirme que
+as execuções terminaram e que `inspect active` e `inspect reserved` estão
+vazios em todos os nós. Encerre o pool com `down` no arquivo que o iniciou.
+Enquanto o autoscaler estiver ativo, ele é o único responsável por alterar
+o pool. O serviço acessa o socket do Docker e deve ser executado apenas no
+ambiente local de confiança.
+
+```sh
+docker compose --env-file .env -f compose/autoscaler.yaml config --quiet
+docker compose --env-file .env -f compose/control-plane.yaml build airflow-scheduler
+docker compose --env-file .env -f compose/autoscaler.yaml build
+docker compose --env-file .env -f compose/autoscaler.yaml up -d
+docker compose --env-file .env -f compose/autoscaler.yaml logs -f autoscaler
+```
+
+O primeiro ciclo sem trabalho cria um worker. Aguarde uma linha com
+`queued=0`, `running=0`, um worker atual e decisão `HOLD`. No Flower, confirme um
+nó online. Salve o log e o Flower em `docs/report/img/06-autoscaler-repouso.png`.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags unpause marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags trigger --run-id fase6-validacao \
+  --conf '{"simulated_delay_seconds":20}' marketplace_ingestion
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow tasks states-for-dag-run marketplace_ingestion fase6-validacao
+docker compose --env-file .env -f compose/autoscaler.yaml exec autoscaler \
+  tail -n 15 /var/lib/calango-autoscaler/autoscaler_timeline.csv
+```
+
+Use um ID inédito ao repetir. Com três tasks de coleta e concorrência 2,
+espere uma subida de 1 para 2 workers. As quatro tasks devem terminar em
+`success`. Após 60 segundos contínuos de demanda baixa, espere a drenagem
+de um nó e o retorno ao `HOLD` com um worker. O CSV fica no volume
+`calango-autoscaler-timeline` e registra as mesmas colunas do log de ciclo.
+
+A métrica consulta `queued` e `running` no Postgres de metadados. Uma tarefa
+reservada pelo Celery deixa de aparecer na lista do Redis, mas continua
+ocupando capacidade. Antes de reduzir, o autoscaler cancela o consumo de
+`default` apenas no nó escolhido, confirma que não há filas consumidas nem
+trabalho agendado, reservado ou ativo, e só então para e remove esse contêiner
+específico. Ao expirar o prazo, tenta restaurar o consumo e adia a remoção.
+
+Para encerrar a validação, pause a DAG e pare o autoscaler. O worker restante
+continua disponível. Se também for encerrar o pool, faça isso apenas após
+confirmar que o Celery está ocioso.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler \
+  airflow dags pause marketplace_ingestion
+docker compose --env-file .env -f compose/autoscaler.yaml stop autoscaler
+```
