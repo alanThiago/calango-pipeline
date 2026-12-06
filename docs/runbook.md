@@ -89,3 +89,52 @@ e `CALANGO_DB_PORT` com a porta interna. O mapeamento da porta publicada usa
 
 Para gerar novos segredos, use `uv run python scripts/generate_secrets.py` e cole as
 linhas correspondentes no `.env` do ambiente de destino. Trate a saída como credencial.
+
+## Fase 3 — Control plane com CeleryExecutor
+
+Na raiz do repositório, copie o exemplo se ainda não houver um `.env`. Se ele
+veio da Fase 2.5, atualize `CALANGO_DB_NAME` para `marketplace`. O Postgres cria
+esse banco na primeira inicialização do volume.
+
+```sh
+cp -n .env.example .env
+docker compose --env-file .env -f compose/control-plane.yaml config --quiet
+docker compose --env-file .env -f compose/control-plane.yaml build airflow-scheduler
+docker compose --env-file .env -f compose/control-plane.yaml up -d --wait --wait-timeout 180
+docker compose --env-file .env -f compose/control-plane.yaml ps -a
+```
+
+Espere oito serviços saudáveis e `airflow-init` com `Exited (0)`. Salve o print
+do terminal em `docs/report/img/03-control-plane-up.png`.
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler airflow dags list
+docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler airflow dags list-import-errors
+docker compose --env-file .env -f compose/control-plane.yaml run --rm airflow-scheduler python -m pytest tests/dags
+curl -fsS http://localhost:8080/api/v2/monitor/health
+curl -fsS http://localhost:5555/healthcheck
+```
+
+A listagem deve mostrar `marketplace_ingestion`, a lista de erros deve estar vazia
+e os três testes da DAG devem passar. Acesse http://localhost:8080 com o usuário e
+a senha de admin do `.env` (padrão local `airflow` / `airflow`). Salve a listagem
+da DAG em `docs/report/img/03-airflow-ui-dags.png`. Abra http://localhost:5555 e
+salve a tela sem workers em `docs/report/img/03-flower-sem-workers.png`.
+
+Os próximos composes reutilizarão a rede externa `calango-airflow-net`, o volume
+externo `calango-airflow-logs` e a imagem `calango-airflow:${AIRFLOW_VERSION}`.
+Os workers usarão `http://airflow-apiserver:8080/execution/` e as mesmas chaves
+Fernet, da API e JWT do `.env`.
+
+Para encerrar o control plane preservando os volumes, use:
+
+```sh
+docker compose --env-file .env -f compose/control-plane.yaml down
+```
+
+Referências oficiais do Airflow 3.4.0: [Compose de referência][airflow-compose],
+[customização da imagem][airflow-image] e [referência de configuração][airflow-config].
+
+[airflow-compose]: https://airflow.apache.org/docs/apache-airflow/3.4.0/docker-compose.yaml
+[airflow-image]: https://airflow.apache.org/docs/docker-stack/build.html#customizing-the-image
+[airflow-config]: https://airflow.apache.org/docs/apache-airflow/3.4.0/configurations-ref.html
