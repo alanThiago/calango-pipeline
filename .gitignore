@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# uv
+.uv/
+
+# Environment and runtime files
+.env
+logs/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
