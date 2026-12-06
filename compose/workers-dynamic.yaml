@@ -16,6 +16,7 @@ services:
       AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql+psycopg://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-meta/${AIRFLOW_DB_NAME}
       AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
       AIRFLOW__CELERY__WORKER_CONCURRENCY: ${WORKER_CONCURRENCY}
+      AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
       CALANGO_DB_HOST: postgres-data
       CALANGO_DB_PORT: "5432"
       # Entrega SIGTERM ao processo Celery para permitir o warm shutdown.
