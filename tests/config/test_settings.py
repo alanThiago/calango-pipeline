@@ -7,15 +7,15 @@ from dotenv import dotenv_values
 from psycopg.conninfo import conninfo_to_dict
 from pydantic import ValidationError
 
-from calango.config import ApiSettings, DatabaseSettings, get_settings
+from calango.config import ApiSettings, AutoscalerSettings, DatabaseSettings, get_settings
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = ROOT / ".env.example"
-SETTINGS_TYPES = (ApiSettings, DatabaseSettings)
+SETTINGS_TYPES = (ApiSettings, DatabaseSettings, AutoscalerSettings)
 ENV_NAMES = {
-    f"{settings.model_config['env_prefix']}{field.upper()}"
+    field.validation_alias or f"{settings.model_config['env_prefix']}{name.upper()}"
     for settings in SETTINGS_TYPES
-    for field in settings.model_fields
+    for name, field in settings.model_fields.items()
 }
 
 
@@ -38,7 +38,15 @@ def test_defaults_and_example():
     assert defaults.api.max_retries == 4
     assert ApiSettings(_env_file=ENV_EXAMPLE) == defaults.api
     assert DatabaseSettings(_env_file=ENV_EXAMPLE) == defaults.database
+    assert AutoscalerSettings(_env_file=ENV_EXAMPLE) == AutoscalerSettings()
     assert not ENV_NAMES.difference(dotenv_values(ENV_EXAMPLE))
+
+
+def test_autoscaler_settings_reject_inverted_limits(monkeypatch):
+    monkeypatch.setenv("CALANGO_AUTOSCALER_MIN_WORKERS", "3")
+    monkeypatch.setenv("CALANGO_AUTOSCALER_MAX_WORKERS", "2")
+    with pytest.raises(ValidationError, match="max_workers"):
+        AutoscalerSettings()
 
 
 def test_environment_overrides_dotenv(monkeypatch):
