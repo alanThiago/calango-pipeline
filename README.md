@@ -3,7 +3,9 @@
 Pipeline de ingestão da FakeStore API para Postgres, orquestrado pelo Apache Airflow 3 com CeleryExecutor, com workers fixos, workers dinâmicos e escala automática de 1 a 5 workers.
 
 > [!IMPORTANT]
-> ## 📄 [Relatório de entrega — Atividade 02: Airflow Distribuído](docs/report/relatorio.md)
+> ## 📄 Relatório de entrega — Atividade 02: Airflow Distribuído
+> **[Ler no GitHub (Markdown)](docs/report/relatorio.md)** · **[Baixar o PDF](docs/report/relatorio.pdf)**
+>
 > Arquitetura, decisões, evidências de cada etapa (prints do Airflow, do Flower e dos terminais) e a análise da escala automática no pico simulado.
 
 ![Arquitetura](docs/report/img/00-arquitetura.png)
