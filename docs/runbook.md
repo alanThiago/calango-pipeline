@@ -43,8 +43,8 @@ SELECT (SELECT count(*) FROM marketplace.users) AS users,
 Espere três testes de integração aprovados e um resumo JSON por entidade em cada execução.
 As contagens do banco devem corresponder aos resumos se a API devolver os mesmos registros
 nas duas execuções. As contagens observadas na validação foram 10, 20 e 7.
-Salve um print dos testes em `docs/report/img/fase1-integracao.png` e um da carga e das
-contagens em `docs/report/img/fase1-ingestao.png`.
+Salve um print dos testes em `docs/report/img/01-integracao.png` e um da carga e das
+contagens em `docs/report/img/01-ingestao.png`.
 
 ```sh
 docker stop calango-fase1-pg
