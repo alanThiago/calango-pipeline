@@ -1,7 +1,7 @@
 [project]
 name = "calango-pipeline"
 version = "0.1.0"
-description = "Add your description here"
+description = "Pipeline de ingestão da FakeStore API no Postgres com Airflow e Celery."
 readme = "README.md"
 authors = [
     { name = "Alan Oliveira", email = "alan.thiago.so98@gmail.com" }
