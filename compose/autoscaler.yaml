@@ -9,12 +9,14 @@ services:
       args:
         AIRFLOW_VERSION: ${AIRFLOW_VERSION:?copie .env.example para .env}
     env_file: ../.env
-    environment:
-      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+    extends:
+      file: airflow-common.yaml
+      service: airflow-common
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ../.env:/opt/calango-runtime/.env:ro
       - ./workers-dynamic.yaml:/opt/calango-runtime/compose/workers-dynamic.yaml:ro
+      - ./airflow-common.yaml:/opt/calango-runtime/compose/airflow-common.yaml:ro
       - timeline:/var/lib/calango-autoscaler
     stop_grace_period: 2m
 

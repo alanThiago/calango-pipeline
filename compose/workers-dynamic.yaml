@@ -6,19 +6,12 @@ services:
     env_file: ../.env
     user: "${AIRFLOW_UID}:0"
     command: celery worker
+    extends:
+      file: airflow-common.yaml
+      service: airflow-common
     environment:
-      AIRFLOW__CORE__EXECUTOR: CeleryExecutor
-      AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
-      AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
-      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-meta/${AIRFLOW_DB_NAME}
-      AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql+psycopg://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@postgres-meta/${AIRFLOW_DB_NAME}
-      AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
       AIRFLOW__CELERY__WORKER_CONCURRENCY: ${WORKER_CONCURRENCY}
       AIRFLOW__CELERY__WORKER_PREFETCH_MULTIPLIER: "1"
-      CALANGO_DB_HOST: postgres-data
-      CALANGO_DB_PORT: "5432"
       # Entrega SIGTERM ao processo Celery para permitir o warm shutdown.
       DUMB_INIT_SETSID: "0"
     expose:
