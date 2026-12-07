@@ -110,13 +110,19 @@ do terminal em `docs/report/img/03-control-plane-up.png`.
 ```sh
 docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler airflow dags list
 docker compose --env-file .env -f compose/control-plane.yaml exec airflow-scheduler airflow dags list-import-errors
-docker compose --env-file .env -f compose/control-plane.yaml run --rm airflow-scheduler python -m pytest tests/dags
+docker compose --env-file .env -f compose/control-plane.yaml run --rm --no-deps \
+  --volume "$PWD/tests:/opt/airflow/tests:ro" airflow-scheduler bash -ec '
+    uv pip install --no-cache --target /tmp/calango-test-tools \
+      --constraint "$HOME/constraints.txt" pytest
+    PYTHONPATH=/tmp/calango-test-tools python -m pytest tests/dags
+  '
 curl -fsS http://localhost:8080/api/v2/monitor/health
 curl -fsS http://localhost:5555/healthcheck
 ```
 
 A listagem deve mostrar `marketplace_ingestion`, a lista de erros deve estar vazia
-e os três testes da DAG devem passar. Acesse http://localhost:8080 com o usuário e
+e os três testes da DAG devem passar. O contêiner descartável instala o pytest em
+`/tmp` e monta os testes somente para essa verificação. Acesse http://localhost:8080 com o usuário e
 a senha de admin do `.env` (padrão local `airflow` / `airflow`). Salve a listagem
 da DAG em `docs/report/img/03-airflow-ui-dags.png`. Abra http://localhost:5555 e
 salve a tela sem workers em `docs/report/img/03-flower-sem-workers.png`.

@@ -9,3 +9,4 @@ PROMPTS_CODEX.md
 .ruff_cache
 logs/
 docs/report/img/
+tests/
