@@ -326,7 +326,7 @@ O gráfico mostra:
 O pipeline coleta as três entidades em paralelo, grava de forma idempotente e roda num Airflow distribuído com CeleryExecutor em três arranjos: 3 workers fixos, workers dinâmicos manuais (5 e depois 2) e escala automática. No pico simulado, o autoscaler subiu de 1 para 5 workers em um ciclo, executou as 5 execuções sem nenhuma falha ou retry e voltou a 1 worker depois do cooldown, drenando cada worker antes de removê-lo. A capacidade passou a acompanhar a demanda, como pedido pela diretoria.
 
 Limitações e próximos passos:
-- **Ponto único de falha.** O autoscaler é um processo só. Se ele parar, os workers existentes continuam funcionando, mas a capacidade para de se ajustar.
+- **Ponto único de falha.** O autoscaler é um processo só. Se ele parar, **nenhuma task é perdida**: os workers existentes continuam consumindo a fila e executando normalmente, e apenas o ajuste automático da capacidade fica suspenso até ele voltar.
 - **Acesso ao Docker.** O autoscaler precisa do socket do Docker, o que é aceitável num ambiente local de confiança. Em produção, a mesma política seria implementada com KEDA no Kubernetes ou com o autoscaling gerenciado do provedor de nuvem, usando a mesma métrica.
-- **Tempo de subida.** Um worker novo leva alguns segundos para ficar pronto. Picos muito curtos podem terminar antes de a capacidade extra entrar.
+- **Tempo de reação.** A decisão de escalar leva no máximo um ciclo (10 s), e um worker novo leva alguns segundos para ficar pronto. No pico simulado, a capacidade foi de 1 para 5 workers no primeiro ciclo após o disparo. Para picos de poucos segundos, o intervalo do ciclo pode ser reduzido no `.env` (`CALANGO_AUTOSCALER_POLL_INTERVAL_SECONDS`).
 - **Segredos.** Os valores do `.env.example` são apenas para desenvolvimento local. Qualquer outro ambiente deve gerar novos com `scripts/generate_secrets.py`.
