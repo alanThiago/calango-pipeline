@@ -1,4 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -16,9 +19,13 @@ def test_schema_and_upsert_sql():
     cursor = conn.cursor.return_value.__enter__.return_value
     ensure_schema(conn)
     statements = [call.args[0] for call in cursor.execute.call_args_list]
-    assert statements[0] == "CREATE SCHEMA IF NOT EXISTS marketplace"
-    assert len(statements) == 4
-    for entity, statement in zip(Entity, statements[1:], strict=True):
+    assert cursor.execute.call_args_list[0].args == (
+        "SELECT pg_advisory_xact_lock(%s)",
+        (storage.SCHEMA_LOCK_KEY,),
+    )
+    assert statements[1].as_string() == 'CREATE SCHEMA IF NOT EXISTS "marketplace"'
+    assert len(statements) == 5
+    for entity, statement in zip(Entity, statements[2:], strict=True):
         assert f'CREATE TABLE IF NOT EXISTS "marketplace"."{entity}"' in statement.as_string()
 
     record = {"id": 42, "title": "produto"}
@@ -50,17 +57,47 @@ def test_extract_and_load_summary(monkeypatch):
     connect.return_value.__exit__.assert_called_once()
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize("entity", list(Entity))
-def test_marketplace_upsert(entity):
+def _connect_postgres():
     try:
-        connection = psycopg.connect(get_settings().database.conninfo, connect_timeout=3)
+        return psycopg.connect(get_settings().database.conninfo, connect_timeout=3)
     except psycopg.OperationalError as exc:
         if "connection refused" in str(exc).lower():
             pytest.skip("Postgres de dados indisponível: conexão recusada")
         raise
 
-    with connection as conn, conn.transaction(force_rollback=True):
+
+@pytest.mark.integration
+def test_concurrent_schema_creation(monkeypatch):
+    schema = f"calango_test_{uuid4().hex}"
+    monkeypatch.setattr(storage, "SCHEMA", schema)
+    barrier = Barrier(3)
+
+    def create():
+        with _connect_postgres() as conn:
+            barrier.wait(timeout=10)
+            ensure_schema(conn)
+
+    with _connect_postgres() as observer:
+        assert observer.execute("SELECT to_regnamespace(%s)", (schema,)).fetchone() == (None,)
+        try:
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futures = [pool.submit(create) for _ in range(3)]
+                for future in futures:
+                    future.result(timeout=20)
+            tables = observer.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname = %s", (schema,)
+            ).fetchall()
+            assert {name for (name,) in tables} == set(Entity)
+        finally:
+            observer.execute(
+                sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema))
+            )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("entity", list(Entity))
+def test_marketplace_upsert(entity):
+    with _connect_postgres() as conn, conn.transaction(force_rollback=True):
         ensure_schema(conn)
         ensure_schema(conn)
         table = sql.Identifier("marketplace", entity.value)

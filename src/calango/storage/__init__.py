@@ -8,11 +8,16 @@ from psycopg.types.json import Jsonb
 from calango.config import get_settings
 from calango.extract import Entity, _fetch_entity
 
+SCHEMA = "marketplace"
+# Fixed PostgreSQL advisory lock key reserved for Calango marketplace DDL.
+SCHEMA_LOCK_KEY = 0x43414C414E474F
+
 
 def ensure_schema(conn: Connection) -> None:
     """Create the marketplace tables if needed."""
     with conn.transaction(), conn.cursor() as cursor:
-        cursor.execute("CREATE SCHEMA IF NOT EXISTS marketplace")
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", (SCHEMA_LOCK_KEY,))
+        cursor.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(SCHEMA)))
         for entity in Entity:
             cursor.execute(
                 sql.SQL("""
@@ -22,7 +27,7 @@ def ensure_schema(conn: Connection) -> None:
                         ingested_at timestamptz NOT NULL DEFAULT now(),
                         updated_at timestamptz NOT NULL DEFAULT now()
                     )
-                """).format(sql.Identifier("marketplace", entity.value))
+                """).format(sql.Identifier(SCHEMA, entity.value))
             )
 
 
@@ -31,7 +36,7 @@ def load_entity(conn: Connection, entity: Entity, records: Iterable[dict]) -> in
     query = sql.SQL("""
         INSERT INTO {} (id, payload) VALUES (%s, %s)
         ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()
-    """).format(sql.Identifier("marketplace", entity.value))
+    """).format(sql.Identifier(SCHEMA, entity.value))
     rows = [(record["id"], Jsonb(record)) for record in records]
     with conn.transaction(), conn.cursor() as cursor:
         cursor.executemany(query, rows)
