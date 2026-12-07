@@ -49,7 +49,7 @@ def test_extract_and_load_summary(monkeypatch):
     )
     monkeypatch.setattr(storage, "get_settings", lambda: settings)
     monkeypatch.setattr(storage, "connect", connect)
-    monkeypatch.setattr(storage, "_fetch_entity", fetch)
+    monkeypatch.setattr(storage, "fetch_entity_with_settings", fetch)
 
     assert storage.extract_and_load(Entity.CARTS) == {"entity": "carts", "records": 1}
     fetch.assert_called_once_with(Entity.CARTS, settings.api)

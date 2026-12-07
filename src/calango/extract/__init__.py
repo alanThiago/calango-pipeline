@@ -21,10 +21,11 @@ class ExtractError(RuntimeError):
 
 def fetch_entity(entity: Entity) -> list[dict]:
     """Fetch and validate one FakeStore collection."""
-    return _fetch_entity(entity, get_settings().api)
+    return fetch_entity_with_settings(entity, get_settings().api)
 
 
-def _fetch_entity(entity: Entity, settings: ApiSettings) -> list[dict]:
+def fetch_entity_with_settings(entity: Entity, settings: ApiSettings) -> list[dict]:
+    """Fetch a FakeStore collection using explicitly supplied settings."""
     attempts = settings.max_retries + 1
 
     with httpx.Client(

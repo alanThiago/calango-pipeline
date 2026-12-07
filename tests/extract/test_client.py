@@ -3,7 +3,7 @@ import pytest
 
 from calango import extract
 from calango.config import ApiSettings
-from calango.extract import Entity, ExtractError, _fetch_entity
+from calango.extract import Entity, ExtractError, fetch_entity_with_settings
 
 
 @pytest.mark.parametrize(
@@ -47,10 +47,10 @@ def test_fetch_entity(monkeypatch, statuses, payload, expected_calls, error):
     )
 
     if error is None:
-        assert _fetch_entity(Entity.USERS, settings) == payload
+        assert fetch_entity_with_settings(Entity.USERS, settings) == payload
     else:
         with pytest.raises(ExtractError, match=error):
-            _fetch_entity(Entity.USERS, settings)
+            fetch_entity_with_settings(Entity.USERS, settings)
 
     assert len(requests) == expected_calls
     assert delays == [0.75, 1.25][: expected_calls - 1]

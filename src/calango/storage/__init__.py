@@ -6,7 +6,7 @@ from psycopg import Connection, connect, sql
 from psycopg.types.json import Jsonb
 
 from calango.config import get_settings
-from calango.extract import Entity, _fetch_entity
+from calango.extract import Entity, fetch_entity_with_settings
 
 SCHEMA = "marketplace"
 # Fixed PostgreSQL advisory lock key reserved for Calango marketplace DDL.
@@ -46,7 +46,7 @@ def load_entity(conn: Connection, entity: Entity, records: Iterable[dict]) -> in
 def extract_and_load(entity: Entity) -> dict:
     """Ingest one entity and return a small, JSON-serializable summary."""
     settings = get_settings()
-    records = _fetch_entity(entity, settings.api)
+    records = fetch_entity_with_settings(entity, settings.api)
     with connect(settings.database.conninfo) as conn:
         ensure_schema(conn)
         count = load_entity(conn, entity, records)
