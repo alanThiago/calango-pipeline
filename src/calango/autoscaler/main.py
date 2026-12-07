@@ -10,7 +10,7 @@ from time import monotonic
 from psycopg import connect
 
 from calango.autoscaler.docker_backend import DockerBackend
-from calango.autoscaler.drain import drain_one
+from calango.autoscaler.drain import DrainOutcome, drain_one
 from calango.autoscaler.metrics import measure_demand
 from calango.autoscaler.policy import Action, decide, desired_workers
 from calango.config import AirflowMetadataSettings, AutoscalerSettings
@@ -78,15 +78,15 @@ def run_loop(settings, conninfo, control, backend, stop: Event, timeline: Path) 
                 if not stop.is_set() and decision.action == Action.SCALE_UP:
                     backend.scale_up(decision.desired)
                 elif decision.action == Action.SCALE_DOWN:
-                    removed = drain_one(
+                    outcome = drain_one(
                         control,
                         workers,
                         backend.remove_drained,
                         timeout=settings.drain_timeout_seconds,
                         stop=stop,
                     )
-                    if not removed:
-                        row["motivo"] = f"{decision.reason}; drain not completed"
+                    if outcome != DrainOutcome.REMOVED:
+                        row.update(decisão=Action.HOLD, motivo=outcome.value)
             except Exception as exc:
                 below_since = None
                 row["decisão"] = row["decisão"] or Action.HOLD
@@ -110,4 +110,5 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
-    run_loop(settings, metadata.conninfo, app.control, DockerBackend(), stop, TIMELINE)
+    backend = DockerBackend(settings.stop_timeout_seconds)
+    run_loop(settings, metadata.conninfo, app.control, backend, stop, TIMELINE)

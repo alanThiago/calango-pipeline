@@ -21,6 +21,9 @@ def _docker(*args: str, timeout: float | None = 60) -> str:
 
 
 class DockerBackend:
+    def __init__(self, stop_timeout_seconds: int):
+        self.stop_timeout_seconds = stop_timeout_seconds
+
     def workers(self) -> list[Worker]:
         ids = _docker("ps", "--quiet", *FILTERS).splitlines()
         if not ids:
@@ -49,6 +52,11 @@ class DockerBackend:
     def remove_drained(self, worker: Worker) -> None:
         if worker not in self.workers():
             raise RuntimeError(f"drained worker is no longer present: {worker.node}")
-        # Wait for warm shutdown indefinitely. Docker must not force SIGKILL.
-        _docker("stop", "--timeout", "-1", worker.container_id, timeout=None)
+        _docker(
+            "stop",
+            "--timeout",
+            str(self.stop_timeout_seconds),
+            worker.container_id,
+            timeout=self.stop_timeout_seconds + 10,
+        )
         _docker("rm", worker.container_id)

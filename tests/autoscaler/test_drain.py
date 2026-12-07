@@ -2,7 +2,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from calango.autoscaler.drain import Worker, drain_one
+from calango.autoscaler.drain import DrainOutcome, Worker, drain_one
 
 BUSY = Worker("a" * 64, "busy")
 TARGET = Worker("b" * 64, "target")
@@ -13,6 +13,7 @@ def harness():
     control = MagicMock()
     cluster = MagicMock()
     cluster.active.return_value = {BUSY.node: [{"id": "busy-task"}], TARGET.node: []}
+    cluster.reserved.return_value = {BUSY.node: [], TARGET.node: []}
     target = MagicMock()
     for command in ("active", "scheduled", "reserved", "active_queues"):
         getattr(target, command).return_value = {TARGET.node: []}
@@ -44,7 +45,7 @@ def exercise(control, timeout=2, *, stop_during_wait=False):
 def test_drained_node_removes_exact_container(harness):
     control, _ = harness
     result, remove = exercise(control)
-    assert result
+    assert result == DrainOutcome.REMOVED
     remove.assert_called_once_with(TARGET)
     control.cancel_consumer.assert_called_once_with(
         "default", destination=[TARGET.node], reply=True, timeout=2
@@ -66,7 +67,7 @@ def test_timeout_restores_consumer_without_removal(harness, command, response):
     control, target = harness
     getattr(target, command).return_value = response
     result, remove = exercise(control)
-    assert not result
+    assert result == DrainOutcome.DEFERRED
     remove.assert_not_called()
     control.add_consumer.assert_called_once_with(
         "default", destination=[TARGET.node], reply=True, timeout=2
@@ -77,7 +78,7 @@ def test_worker_can_finish_active_work_before_removal(harness):
     control, target = harness
     target.active.side_effect = [{TARGET.node: [{"id": "finishing"}]}, {TARGET.node: []}]
     result, remove = exercise(control)
-    assert result
+    assert result == DrainOutcome.REMOVED
     assert target.active.call_count == 2
     remove.assert_called_once_with(TARGET)
 
@@ -86,7 +87,7 @@ def test_interrupted_drain_restores_consumer(harness):
     control, target = harness
     target.reserved.return_value = {TARGET.node: [{"id": "waiting"}]}
     result, remove = exercise(control, stop_during_wait=True)
-    assert not result
+    assert result == DrainOutcome.DEFERRED
     remove.assert_not_called()
     control.add_consumer.assert_called_once()
 
@@ -95,6 +96,17 @@ def test_unconfirmed_cancellation_never_removes(harness):
     control, _ = harness
     control.cancel_consumer.return_value = []
     result, remove = exercise(control)
-    assert not result
+    assert result == DrainOutcome.DEFERRED
     remove.assert_not_called()
     control.add_consumer.assert_called_once()
+
+
+@pytest.mark.parametrize("reply", [{TARGET.node: [{"id": "reserved"}]}, {}])
+def test_no_idle_worker_does_not_cancel_consumer(harness, reply):
+    control, _ = harness
+    control.inspect(destination=None, timeout=2).reserved.return_value = reply
+    result, remove = exercise(control)
+    assert result == DrainOutcome.NO_IDLE_WORKER
+    control.cancel_consumer.assert_not_called()
+    control.add_consumer.assert_not_called()
+    remove.assert_not_called()

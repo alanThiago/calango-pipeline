@@ -61,6 +61,7 @@ class AutoscalerSettings(_EnvironmentSettings):
     poll_interval_seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
     scale_down_cooldown_seconds: float = Field(default=60, ge=0, allow_inf_nan=False)
     drain_timeout_seconds: float = Field(default=120, gt=0, allow_inf_nan=False)
+    stop_timeout_seconds: int = Field(default=300, gt=0)
     worker_concurrency: int = Field(default=2, ge=1, validation_alias="WORKER_CONCURRENCY")
 
     @field_validator("max_workers")
